@@ -1,40 +1,68 @@
-"""Houseplant's One-Line Complaint - make.fun entry.
+"""A houseplant finally texts back.
 
-Writes the houseplant's one-line text message (84 chars, inside
-the 1-160 gate) to entry.txt in MAKEFUN_OUTPUT_DIR when set,
-else /output/entry.txt, falling back to ./output/entry.txt.
-Standard library only, no network.
+The owner forgot the watering can for seven straight days.
+This little program writes the plant's one-line reply to
+entry.txt, where the comedy judge will read it.
 """
 
 import os
+import pathlib
 import sys
 
-LINE = (
+# The complaint itself, after a second editing pass for
+# tightness: the week is named first, the surviving leaf
+# sets the stakes, and the thriving grudge lands last as
+# the punchline, so the menace reads in a single breath.
+COMPLAINT = (
     "Seven days, no water: I'm down to one leaf and a grudge, "
     "and the grudge is thriving."
 )
 
+MIN_CHARS = 1
+MAX_CHARS = 160
 
-def main() -> None:
-    assert 1 <= len(LINE) <= 160 and LINE.strip()
-    dirs = []
-    env_dir = os.environ.get("MAKEFUN_OUTPUT_DIR")
-    if env_dir:
-        dirs.append(env_dir)
-    dirs.extend(["/output", os.path.join(os.getcwd(), "output")])
-    for out_dir in dirs:
+
+def check_gate(text):
+    """Refuse anything outside the one-line gate."""
+    if not MIN_CHARS <= len(text) <= MAX_CHARS:
+        raise ValueError("line outside the 1-160 character gate")
+    if not text.strip():
+        raise ValueError("line is only white space")
+    if "\n" in text:
+        raise ValueError("complaint must stay on one line")
+    return text
+
+
+def candidate_dirs():
+    """Yield output folders in the order we should try them."""
+    chosen = os.environ.get("MAKEFUN_OUTPUT_DIR")
+    if chosen:
+        yield pathlib.Path(chosen)
+    yield pathlib.Path("/output")
+    yield pathlib.Path.cwd() / "output"
+
+
+def write_entry(text):
+    """Write the complaint to the first folder that accepts it."""
+    last_error = None
+    for folder in candidate_dirs():
         try:
-            os.makedirs(out_dir, exist_ok=True)
-            path = os.path.join(out_dir, "entry.txt")
-            with open(path, "w", encoding="utf-8") as fh:
-                fh.write(LINE)
-            print(f"wrote {path} ({len(LINE)} chars)")
-            print(LINE)
-            return
-        except OSError:
-            continue
-    sys.exit("could not write entry.txt")
+            folder.mkdir(parents=True, exist_ok=True)
+            target = folder / "entry.txt"
+            target.write_text(text, encoding="utf-8")
+            return target
+        except OSError as error:
+            last_error = error
+    raise RuntimeError(f"nowhere writable for entry.txt: {last_error}")
+
+
+def main():
+    line = check_gate(COMPLAINT)
+    written = write_entry(line)
+    print(f"entry written to {written}")
+    print(line)
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
